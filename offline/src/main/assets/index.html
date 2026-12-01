@@ -35,6 +35,12 @@ pre{white-space:pre-wrap;background:#0f1720;color:#e6edf3;padding:12px;border-ra
 <header>Reconnaissance de visite (hors ligne)</header>
 <main>
   <div class="card">
+    <div class="seg" id="modeSeg">
+      <label><input type="radio" name="mode" value="camion" checked> 🚛 camion / conteneur / engin</label>
+      <label><input type="radio" name="mode" value="fourgon"> 🚐 fourgon</label>
+    </div>
+  </div>
+  <div class="card">
     <h2>Photo de la DUM</h2>
     <div class="seg">
       <button id="cam">📷 Prendre la photo</button>
@@ -45,6 +51,28 @@ pre{white-space:pre-wrap;background:#0f1720;color:#e6edf3;padding:12px;border-ra
     <details id="rawBox" class="hide" style="margin-top:8px"><summary>Texte lu (touche un champ, puis une ligne pour l'y mettre)</summary><div id="raw"></div></details>
   </div>
 
+  <div id="modeFourgon" class="hide">
+  <div class="card">
+    <h2>Fourgon</h2>
+    <div class="row">
+      <div><label>DUM n° (case A)</label><input id="fgDum"></div>
+      <div><label>Statut DUM</label><select id="fgStat"><option value="">—</option><option>Enregistrée, acceptée</option><option>Déposée</option></select></div>
+    </div>
+    <label>Matricule (case 28, article 1 ; 2 plaques : AAA / BBB)</label><input id="fgMat">
+    <label>Badge (case 9, formule 1)</label><input id="fgBadge" inputmode="numeric" placeholder="230300394 (nom)">
+    <div class="row">
+      <div><label>Nombre d'articles (case 3)</label><input id="fgNb" inputmode="numeric"></div>
+      <div><label>Case 38 (BNA, effets…)</label><input id="fgC38"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Articles (case 29)</h2>
+    <div id="fgArts"></div>
+    <button class="sec" id="fgAdd" style="margin-top:10px">+ ajouter un article</button>
+  </div>
+  </div>
+
+  <div id="modeCamion">
   <div class="card">
     <h2>DUM</h2>
     <div class="row">
@@ -91,6 +119,8 @@ pre{white-space:pre-wrap;background:#0f1720;color:#e6edf3;padding:12px;border-ra
     <label>Observations</label><input id="obs" placeholder="néant">
   </div>
 
+  </div>
+
   <div class="card">
     <h2>Texte</h2>
     <pre id="out"></pre>
@@ -121,6 +151,17 @@ pre{white-space:pre-wrap;background:#0f1720;color:#e6edf3;padding:12px;border-ra
       <div class="m2only hide"><label>Long. × larg. (m)</label><input data-k="dim" placeholder="2 x 1,5"></div>
     </div>
     <label>Contenu / matière (facultatif)</label><input data-k="cont">
+  </div>
+</template>
+
+<template id="tFg">
+  <div class="art">
+    <div class="top"><strong class="t"></strong><button class="del">supprimer</button></div>
+    <div class="row">
+      <div><label>Quantité</label><input data-k="q" inputmode="decimal"></div>
+      <div><label>Unité</label><select data-k="u"><option value="u">U (pièces)</option><option value="kg">kg</option><option value="lot">lot</option></select></div>
+    </div>
+    <label>Désignation (2 produits : sépare avec +)</label><input data-k="des">
   </div>
 </template>
 
@@ -168,6 +209,7 @@ function renumber(){
     n.querySelector('.lq').textContent = u==='kg' ? 'Poids par colis pesé (kg)' : (u==='m2' ? 'Pièces par colis' : 'Pièces par colis');
     n.querySelector('.m2only').classList.toggle('hide', u!=='m2');
   });
+  document.querySelectorAll('#fgArts .art').forEach(function(n,i){ n.querySelector('.t').textContent = 'article '+pad(i+1); });
   document.querySelectorAll('#engs .art').forEach(function(n,i){ n.querySelector('.t').textContent = 'engin '+pad(i+1); });
 }
 function readBlocks(holder){
@@ -245,23 +287,114 @@ function build(){
   return { text: L.join('\n').toLowerCase(), notes: notes };
 }
 
+
+/* ---------- fourgon ---------- */
+var FIX = {'trotinete':'trottinette','trotinette':'trottinette','trottinete':'trottinette','refrigerateur':'réfrigérateur','frigidaire':'réfrigérateur','televiseur':'téléviseur','machine a laver':'machine à laver','velo':'vélo','bicyclete':'bicyclette','telephone':'téléphone','matela':'matelas','canape':'canapé','chaise':'chaise'};
+var WFIX = {'vetements':'vêtements','vetement':'vêtement','usages':'usagés','usage':'usagé','velo':'vélo','velos':'vélos','televiseur':'téléviseur','trotinete':'trottinette','trotinette':'trottinette','trottinete':'trottinette','a':'à','electromenager':'électroménager','refrigerateur':'réfrigérateur','telephone':'téléphone','canape':'canapé','matela':'matelas','piece':'pièce','pieces':'pièces','divers':'divers'};
+function fixWord(w){
+  var k = w.toLowerCase().trim();
+  if(FIX[k]) return FIX[k];
+  return k.split(/\s+/).map(function(x){ return WFIX[x] || x; }).join(' ');
+}
+function plural(w, q){
+  if(q<=1) return w;
+  return w.split(' ').map(function(x,i){ if(i>0 && /^(à|a|de|du|des|en|pour|d'.*)$/.test(x)) return x; return x; }).join(' ')
+    .replace(/^(\S+?)(?<![sxz])(\s|$)/, '$1s$2').replace(/aus\b/,'aux');
+}
+function fmtQ(q){ var n = num(q); if(n===null) return '( )'; var r = Math.round(n*100)/100; return (r<10 && r===Math.floor(r) ? '0' : '') + String(r).replace('.', ','); }
+function fgLine(a){
+  var dd = val(a.des);
+  if(dd.indexOf('+')<0 && /^\d+\s+\D.*\s\d+\s+\D/.test(dd)) dd = dd.split(/\s+(?=\d+\s+[A-Za-zÀ-ÿ])/).join(' + ');
+  var q = num(a.q), u = a.u, parts = dd.split('+').map(function(x){ return x.trim(); }).filter(Boolean);
+  if(!parts.length) return '';
+  if(u==='kg') return fmtQ(a.q) + ' kg de ' + parts.map(function(x){ return fixWord(x); }).join(' + ');
+  if(u==='lot') return fmtQ(a.q||1) + ' lot de ' + parts.map(function(x){ return fixWord(x); }).join(' + ');
+  return parts.map(function(x, i){
+    var m = x.match(/^(\d+(?:[.,]\d+)?)\s+(.*)$/), qq = q, d = x;
+    if(m){ qq = num(m[1]); d = m[2]; } else if(i>0) qq = 1;
+    d = fixWord(d);
+    return fmtQ(qq) + ' ' + plural(d, qq||0);
+  }).join(' + ');
+}
+function badgeFmt(b){
+  var m = val(b).match(/^(\d{4})\.?(\d{2})\.?(\d{3})\s*(.*)$/);
+  if(!m) return val(b);
+  var nom = m[4].replace(/^[(\s]+|[)\s]+$/g,'');
+  return m[1]+'.'+m[2]+'.'+m[3] + (nom ? ' ('+nom+')' : '');
+}
+function buildFourgon(){
+  var notes = [], arts = readBlocks('fgArts');
+  var L = [];
+  L.push('Lieu de visite : FOURGON SAS IMPORT utilitaire');
+  L.push('Badge : ' + badgeFmt($('fgBadge').value));
+  L.push('Scélles :');
+  L.push('Chassis :');
+  L.push('');
+  L.push('Vu et identifié un fourgon + remorque matricule : ' + val($('fgMat').value) + ' ET châssis conforme transportant des divers articles soit :');
+  L.push('');
+  var n = Math.max(16, arts.length);
+  for(var i=0;i<n;i++) L.push('Article ' + pad(i+1) + ' : ' + (arts[i] ? fgLine(arts[i]) : ''));
+  L.push('');
+  L.push('+ bagages non accompagnés');
+  L.push('');
+  L.push('Visite effectuée après passage au scanner et brigade canine et contrôle des éléments de la fouille de la police');
+  if(val($('fgDum').value)) notes.push('dum n° ' + val($('fgDum').value) + ($('fgStat').value ? ' : ' + $('fgStat').value : ''));
+  else notes.push('n° de dum (case A) à compléter');
+  if(!val($('fgMat').value)) notes.push('matricule à compléter');
+  if(!val($('fgBadge').value)) notes.push('badge : vide (pas de numéro en case 9)');
+  var nb = num($('fgNb').value), filled = arts.filter(function(a){ return val(a.des); }).length;
+  if(nb!==null && nb!==filled) notes.push('case 3 : ' + nb + ' articles déclarés, ' + filled + ' saisis');
+  if(arts.length>16) notes.push('plus de 16 articles (' + arts.length + ')');
+  if(val($('fgC38').value)) notes.push('case 38 : ' + val($('fgC38').value));
+  arts.forEach(function(a,i){ if(a.u==='kg' && /(machine|t[ée]l[ée]|tv|v[ée]lo|trott|r[ée]frig|frigo|four|cuisini|chaise|table)/i.test(a.des)) notes.push('article ' + pad(i+1) + ' : en kg pour un objet qui se compte, à vérifier'); });
+  return { text: L.join('\n'), notes: notes };
+}
+function parseFourgon(T){
+  var full = T.join('\n'), r = { arts: [] }, m;
+  m = full.match(/\b(\d{7})\s?([A-Z])\b/); if(m) r.dum = m[1] + ' ' + m[2];
+  m = near(T, /fourgon/i, /[A-Z0-9][A-Z0-9 -]{3,}[A-Z0-9](?:\s*\/\s*[A-Z0-9][A-Z0-9 -]{3,}[A-Z0-9])?/, 1); if(m) r.mat = m[0].trim();
+  m = full.match(/\b(\d{4})[.\s]?(\d{2})[.\s]?(\d{3})\b/); if(m) r.badge = m[1]+m[2]+m[3];
+  if(/accept/i.test(full)) r.stat = 'Enregistrée, acceptée'; else if(/d[ée]pos/i.test(full)) r.stat = 'Déposée';
+  m = full.match(/\b(BNA|bagages? non accompagn[ée]s?|effets personnels)\b/i); if(m) r.c38 = m[1];
+  T.forEach(function(t){
+    var a = t.match(/^\s*((?:\d+\s+)?[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' .+\-0-9]*?)\s+(\d+(?:[.,]\d+)?)\s*(U|KG|LOT)\b/i);
+    if(a && !/\b(total|poids|brut|net|valeur|montant)\b/i.test(a[1])) r.arts.push({ des: a[1].trim(), q: String(num(a[2])), u: a[3].toLowerCase()==='kg' ? 'kg' : (a[3].toLowerCase()==='lot' ? 'lot' : 'u') });
+  });
+  return r;
+}
+function ocrFourgon(T){
+  var r = parseFourgon(T), got = [];
+  function put(id, v, label){ if(v==null||v==='') return; got.push(label + ' : ' + v); if(!val($(id).value)) $(id).value = v; }
+  put('fgDum', r.dum, 'dum'); put('fgMat', r.mat, 'matricule'); put('fgBadge', r.badge, 'badge'); put('fgC38', r.c38, 'case 38');
+  if(r.stat){ got.push('statut : ' + r.stat); if(!$('fgStat').value) $('fgStat').value = r.stat; }
+  var blocks = document.querySelectorAll('#fgArts .art');
+  var empty = !blocks.length || (blocks.length===1 && !val(blocks[0].querySelector('[data-k=des]').value));
+  if(r.arts.length && empty){ $('fgArts').innerHTML = ''; }
+  r.arts.forEach(function(a){ if(empty) addBlock('tFg','fgArts',a); got.push('article : ' + a.des + ' ' + a.q + ' ' + a.u); });
+  return got;
+}
+
 function render(){
+  var fg = radio('mode')==='fourgon';
+  $('modeFourgon').classList.toggle('hide', !fg);
+  $('modeCamion').classList.toggle('hide', fg);
+  if(fg && !document.querySelector('#fgArts .art')) addBlock('tFg','fgArts');
   var tr = radio('tr');
   $('artsCard').classList.toggle('hide', tr==='en');
   $('engCard').classList.toggle('hide', tr!=='en');
   if(tr==='en' && !document.querySelector('#engs .art')) addBlock('tEng','engs');
   renumber();
-  var r = build();
+  var r = fg ? buildFourgon() : build();
   $('out').textContent = r.text;
   $('notes').innerHTML = r.notes.length ? '<b>à compléter / écarts :</b><br>• ' + r.notes.join('<br>• ') : '';
   save();
 }
 
-var FIELDS = ['dum','mat','scel','colis','type','lieu','np','badge','obs'];
+var FIELDS = ['dum','mat','scel','colis','type','lieu','np','badge','obs','fgDum','fgStat','fgMat','fgBadge','fgNb','fgC38'];
 function save(){
   try{
     var o = {}; FIELDS.forEach(function(f){ o[f] = $(f).value; });
-    o.tr = radio('tr'); o.vi = radio('vi'); o.arts = readBlocks('arts'); o.engs = readBlocks('engs');
+    o.mode = radio('mode'); o.tr = radio('tr'); o.vi = radio('vi'); o.fg = readBlocks('fgArts'); o.arts = readBlocks('arts'); o.engs = readBlocks('engs');
     localStorage.setItem(KEY, JSON.stringify(o));
   }catch(e){}
 }
@@ -269,7 +402,8 @@ function load(){
   var o = null; try{ o = JSON.parse(localStorage.getItem(KEY)); }catch(e){}
   if(o){
     FIELDS.forEach(function(f){ if(o[f]!=null) $(f).value = o[f]; });
-    ['tr','vi'].forEach(function(k){ var el = document.querySelector('input[name='+k+'][value='+o[k]+']'); if(el) el.checked = true; });
+    (o.fg||[]).forEach(function(a){ addBlock('tFg','fgArts',a); });
+    ['mode','tr','vi'].forEach(function(k){ var el = document.querySelector('input[name='+k+'][value='+o[k]+']'); if(el) el.checked = true; });
     (o.arts||[]).forEach(function(a){ addBlock('tArt','arts',a); });
     (o.engs||[]).forEach(function(e){ addBlock('tEng','engs',e); });
   }
@@ -279,15 +413,16 @@ function load(){
 document.addEventListener('input', render);
 document.addEventListener('change', render);
 $('addArt').onclick = function(){ addBlock('tArt','arts'); render(); };
+$('fgAdd').onclick = function(){ addBlock('tFg','fgArts'); render(); };
 $('addEng').onclick = function(){ addBlock('tEng','engs'); render(); };
 $('copy').onclick = function(){
-  var t = build().text;
+  var t = (radio('mode')==='fourgon' ? buildFourgon() : build()).text;
   if(window.Android && Android.copy) Android.copy(t);
   else if(navigator.clipboard) navigator.clipboard.writeText(t);
 };
 $('reset').onclick = function(){
-  ['dum','mat','scel','colis','type','obs'].forEach(function(f){ $(f).value=''; });
-  $('arts').innerHTML=''; $('engs').innerHTML=''; addBlock('tArt','arts'); render();
+  ['dum','mat','scel','colis','type','obs','fgDum','fgStat','fgMat','fgBadge','fgNb','fgC38'].forEach(function(f){ $(f).value=''; });
+  $('fgArts').innerHTML=''; $('arts').innerHTML=''; $('engs').innerHTML=''; addBlock('tArt','arts'); render();
 };
 
 /* ---------- photo + OCR ---------- */
@@ -341,6 +476,7 @@ function ocrDone(json){
       if(!lastField){ $('ocrStat').textContent = 'touche d\'abord le champ à remplir, puis la ligne.'; return; }
       lastField.value = lastField.value ? lastField.value + ' ' + t : t; render(); }; raw.appendChild(b); });
   $('rawBox').classList.toggle('hide', !T.length);
+  if(radio('mode')==='fourgon'){ var g = ocrFourgon(T); $('found').innerHTML = g.length ? '<b>lu sur la photo (à vérifier) :</b><br>• ' + g.join('<br>• ') : (T.length ? 'aucune case reconnue : utilise le texte lu ci-dessous.' : ''); render(); return; }
   var r = parseDum(T), got = [];
   function put(id, v, label){ if(v==null || v==='') return; got.push(label + ' : ' + v); if(!val($(id).value)){ $(id).value = v; } }
   put('dum', r.dum, 'dum'); put('mat', r.mat, 'matricule'); put('scel', r.scel, 'scellés'); put('colis', r.colis, 'colis'); put('type', r.type, 'type');
