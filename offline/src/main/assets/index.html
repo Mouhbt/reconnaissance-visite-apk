@@ -28,11 +28,23 @@ pre{white-space:pre-wrap;background:#0f1720;color:#e6edf3;padding:12px;border-ra
 .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:8px}
 .bar button{flex:1}
 .hide{display:none}
+#raw button{display:block;width:100%;text-align:left;background:#f1f4f8;color:var(--ink);font-weight:400;padding:7px 9px;margin-top:4px;font-size:13px}
 </style>
 </head>
 <body>
 <header>Reconnaissance de visite (hors ligne)</header>
 <main>
+  <div class="card">
+    <h2>Photo de la DUM</h2>
+    <div class="seg">
+      <button id="cam">📷 Prendre la photo</button>
+      <button class="sec" id="gal">🖼 Galerie</button>
+    </div>
+    <div id="ocrStat" class="mute" style="margin-top:8px;font-size:13px;color:var(--mute)">La lecture se fait sur le téléphone, sans internet. Vérifie toujours les champs remplis.</div>
+    <div id="found" class="notes"></div>
+    <details id="rawBox" class="hide" style="margin-top:8px"><summary>Texte lu (touche un champ, puis une ligne pour l'y mettre)</summary><div id="raw"></div></details>
+  </div>
+
   <div class="card">
     <h2>DUM</h2>
     <div class="row">
@@ -277,6 +289,72 @@ $('reset').onclick = function(){
   ['dum','mat','scel','colis','type','obs'].forEach(function(f){ $(f).value=''; });
   $('arts').innerHTML=''; $('engs').innerHTML=''; addBlock('tArt','arts'); render();
 };
+
+/* ---------- photo + OCR ---------- */
+var lastField = null;
+document.addEventListener('focusin', function(e){ if(e.target.matches('input')) lastField = e.target; });
+$('cam').onclick = function(){ if(window.Android && Android.camera) Android.camera(); else alert('disponible dans l\'application android'); };
+$('gal').onclick = function(){ if(window.Android && Android.gallery) Android.gallery(); };
+function ocrStart(n){ $('ocrStat').textContent = 'lecture de ' + n + ' photo(s)…'; }
+
+function sortLines(L){ return L.slice().sort(function(a,b){ return (a.p-b.p) || ((a.y||0)-(b.y||0)) || ((a.x||0)-(b.x||0)); }); }
+// cherche une valeur après un mot-clé (même ligne puis 2 lignes suivantes)
+function near(lines, kw, re, span){
+  span = span==null ? 2 : span;
+  for(var i=0;i<lines.length;i++){
+    var m = lines[i].match(kw); if(!m) continue;
+    var rest = lines[i].slice(m.index + m[0].length);
+    var cands = [rest].concat(lines.slice(i+1, i+1+span));
+    for(var j=0;j<cands.length;j++){ var v = cands[j].match(re); if(v) return v; }
+  }
+  return null;
+}
+function parseDum(T){
+  var full = T.join('\n'), r = {};
+  var m = full.match(/\b(\d{7})\s?([A-Z])\b/); if(m) r.dum = m[1] + ' ' + m[2];
+  m = near(T, /r[ée]gime/i, /\b(0\d{2})\b/); if(m) r.regime = m[1];
+  m = full.match(/\b(\d{1,6})\s*[-|\/]\s*([A-Z]|[؀-ۿ])\s*[-|\/]\s*(\d{1,2})\b/);
+  if(m) r.mat = m[1] + '-' + m[2] + '-' + m[3];
+  else { m = near(T, /(matricul|immatric|plaque|remorque|camion|v[ée]hicule)/i, /\b(?=[A-Z0-9 -]*\d)(?=[A-Z0-9 -]*[A-Z])[A-Z0-9]{1,4}(?:[ -][A-Z0-9]{1,5}){1,2}\b/); if(m) r.mat = m[0]; }
+  m = near(T, /scell|plomb/i, /\b[A-Z]{0,3}\d{4,}(?:\s*[,\/;-]\s*[A-Z]{0,3}\d{4,})*/); if(m) r.scel = m[0];
+  m = near(T, /(nombre\s+(total\s+)?(de\s+)?colis|nbre\s+colis|colis)/i, /\b(\d{1,5})\b/); if(m) r.colis = m[1];
+  m = full.match(/\b(cartons?|palettes?|caisses?|f[uû]ts?|sacs?|balles?|rouleaux|bobines?|vrac)\b/i); if(m) r.type = m[1].toLowerCase();
+  var arts = [];
+  for(var i=0;i<T.length;i++){
+    if(/d[ée]signation/i.test(T[i])){
+      var rest = T[i].replace(/.*d[ée]signation[^:]*:?/i,'').trim();
+      var des = rest.length > 3 ? rest : (T[i+1]||'');
+      if(des && !/^\s*[\d.,\s]+$/.test(des)) arts.push({des: des.trim()});
+    }
+  }
+  var q = near(T, /quantit[ée]/i, /\b(\d[\d\s.,]*)\s*(kg|kgs|u|unit[ée]s?|pi[eè]ces?|pcs|nar|m2|m²)?\b/i);
+  if(q && arts.length){ arts[0].qd = q[1].replace(/\s/g,''); if(q[2] && /kg/i.test(q[2])) arts[0].u = 'kg'; }
+  r.arts = arts;
+  return r;
+}
+function ocrDone(json){
+  var L = []; try{ L = JSON.parse(json); }catch(e){}
+  var T = sortLines(L).map(function(o){ return o.t; });
+  $('ocrStat').textContent = T.length ? (T.length + ' lignes lues. Vérifie chaque champ avec la DUM.') : 'rien lu : reprends la photo bien à plat, avec de la lumière.';
+  var raw = $('raw'); raw.innerHTML = '';
+  T.forEach(function(t){ var b = document.createElement('button'); b.textContent = t; b.onclick = function(){
+      if(!lastField){ $('ocrStat').textContent = 'touche d\'abord le champ à remplir, puis la ligne.'; return; }
+      lastField.value = lastField.value ? lastField.value + ' ' + t : t; render(); }; raw.appendChild(b); });
+  $('rawBox').classList.toggle('hide', !T.length);
+  var r = parseDum(T), got = [];
+  function put(id, v, label){ if(v==null || v==='') return; got.push(label + ' : ' + v); if(!val($(id).value)){ $(id).value = v; } }
+  put('dum', r.dum, 'dum'); put('mat', r.mat, 'matricule'); put('scel', r.scel, 'scellés'); put('colis', r.colis, 'colis'); put('type', r.type, 'type');
+  if(r.regime) got.push('régime : ' + r.regime + (r.regime==='010' ? ' (mise à la consommation)' : ''));
+  if(r.arts.length){
+    var blocks = document.querySelectorAll('#arts .art');
+    var empty = blocks.length===1 && !val(blocks[0].querySelector('[data-k=des]').value);
+    if(empty) $('arts').innerHTML = '';
+    r.arts.forEach(function(a){ if(empty) addBlock('tArt','arts',a); got.push('article : ' + a.des + (a.qd ? ' (' + a.qd + (a.u==='kg'?' kg':'') + ')' : '')); });
+  }
+  $('found').innerHTML = got.length ? '<b>lu sur la photo (à vérifier) :</b><br>• ' + got.join('<br>• ') : (T.length ? 'aucune case reconnue automatiquement : utilise le texte lu ci-dessous.' : '');
+  render();
+}
+
 load(); render();
 </script>
 </body>
