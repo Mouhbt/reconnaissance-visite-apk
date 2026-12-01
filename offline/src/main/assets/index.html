@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reconnaissance hors ligne</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1c2430;--mute:#647084;--line:#d8dde5;--acc:#0b5cad;--warn:#a5520b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+header{background:var(--acc);color:#fff;padding:12px 16px;font-weight:600;font-size:17px}
+main{padding:12px 12px 90px;max-width:720px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+h2{font-size:14px;margin:0 0 8px;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff;color:var(--ink)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg label{margin:0;display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:var(--ink);background:#fff}
+.seg input{width:auto}
+button{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:var(--acc);color:#fff;font-weight:600}
+button.sec{background:#e6ebf2;color:var(--ink)}
+button.del{background:#fde8e8;color:#9b1c1c;padding:6px 10px;font-size:13px}
+.art{border-top:1px dashed var(--line);padding-top:10px;margin-top:10px}
+.art .top{display:flex;justify-content:space-between;align-items:center}
+pre{white-space:pre-wrap;background:#0f1720;color:#e6edf3;padding:12px;border-radius:8px;font:13px/1.45 ui-monospace,monospace;margin:0}
+.notes{color:var(--warn);font-size:13px;margin-top:8px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:8px}
+.bar button{flex:1}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>Reconnaissance de visite (hors ligne)</header>
+<main>
+  <div class="card">
+    <h2>DUM</h2>
+    <div class="row">
+      <div><label>DUM n°</label><input id="dum"></div>
+      <div><label>Matricule</label><input id="mat"></div>
+    </div>
+    <label>Scellés</label><input id="scel">
+    <div class="row">
+      <div><label>Nombre de colis (case 38)</label><input id="colis" inputmode="numeric"></div>
+      <div><label>Type de colis</label><input id="type" placeholder="cartons, palettes…"></div>
+    </div>
+    <label>Transport</label>
+    <div class="seg">
+      <label><input type="radio" name="tr" value="sr" checked> semi-remorque</label>
+      <label><input type="radio" name="tr" value="ct"> conteneur</label>
+      <label><input type="radio" name="tr" value="en"> engin / véhicule</label>
+    </div>
+    <label>Visite</label>
+    <div class="seg">
+      <label><input type="radio" name="vi" value="int" checked> intégrale</label>
+      <label><input type="radio" name="vi" value="par"> partielle (10 %)</label>
+    </div>
+  </div>
+
+  <div class="card" id="artsCard">
+    <h2>Articles</h2>
+    <div id="arts"></div>
+    <button class="sec" id="addArt" style="margin-top:10px">+ ajouter un article</button>
+  </div>
+
+  <div class="card hide" id="engCard">
+    <h2>Engins</h2>
+    <div id="engs"></div>
+    <button class="sec" id="addEng" style="margin-top:10px">+ ajouter un engin</button>
+  </div>
+
+  <div class="card">
+    <h2>Lieu / NP / badge (gardés sur le téléphone)</h2>
+    <label>Lieu de visite</label><input id="lieu">
+    <div class="row">
+      <div><label>NP</label><input id="np"></div>
+      <div><label>Badge</label><input id="badge"></div>
+    </div>
+    <label>Observations</label><input id="obs" placeholder="néant">
+  </div>
+
+  <div class="card">
+    <h2>Texte</h2>
+    <pre id="out"></pre>
+    <div class="notes" id="notes"></div>
+  </div>
+</main>
+<div class="bar">
+  <button id="copy">Copier</button>
+  <button class="sec" id="reset">Nouvelle DUM</button>
+</div>
+
+<template id="tArt">
+  <div class="art">
+    <div class="top"><strong class="t"></strong><button class="del">supprimer</button></div>
+    <label>Désignation</label><input data-k="des">
+    <div class="row">
+      <div><label>Unité déclarée</label>
+        <select data-k="u"><option value="pc">pièces / unités</option><option value="kg">kg</option><option value="m2">m² (mesure)</option></select></div>
+      <div><label>Quantité déclarée</label><input data-k="qd" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div><label>Colis de l'article</label><input data-k="nc" inputmode="numeric" placeholder="= total si vide"></div>
+      <div><label>Colis pointé n°</label><input data-k="cn" placeholder="ex. 45"></div>
+    </div>
+    <label>Référence</label><input data-k="ref">
+    <div class="row">
+      <div><label class="lq">Pièces par colis</label><input data-k="pq" inputmode="decimal"></div>
+      <div class="m2only hide"><label>Long. × larg. (m)</label><input data-k="dim" placeholder="2 x 1,5"></div>
+    </div>
+    <label>Contenu / matière (facultatif)</label><input data-k="cont">
+  </div>
+</template>
+
+<template id="tEng">
+  <div class="art">
+    <div class="top"><strong class="t"></strong><button class="del">supprimer</button></div>
+    <div class="row">
+      <div><label>Engin</label><input data-k="nom" placeholder="chariot élévateur"></div>
+      <div><label>État</label><select data-k="et"><option>neuf</option><option>usagé</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Marque</label><input data-k="mq"></div>
+      <div><label>Modèle</label><input data-k="md"></div>
+    </div>
+    <label>Châssis / n° de série</label><input data-k="se">
+    <div class="row">
+      <div><label>Matricule (si immatriculé)</label><input data-k="im"></div>
+      <div><label>Année</label><input data-k="an" inputmode="numeric"></div>
+    </div>
+    <label>Source de l'année</label>
+    <select data-k="src"><option>plaque constructeur</option><option>carte grise</option></select>
+  </div>
+</template>
+
+<script>
+var $ = function(id){return document.getElementById(id)};
+var KEY = 'reco-offline-v1';
+function num(v){ v = String(v||'').replace(/\s/g,'').replace(',', '.'); var n = parseFloat(v); return isNaN(n) ? null : n; }
+function fmt(n){ if(n===null) return '( )'; var r = Math.round(n*100)/100; return String(r).replace('.', ','); }
+function pad(i){ return (i<10?'0':'')+i; }
+function val(x){ return (x||'').trim(); }
+function radio(name){ return document.querySelector('input[name='+name+']:checked').value; }
+
+function addBlock(tplId, holderId, data){
+  var node = document.getElementById(tplId).content.firstElementChild.cloneNode(true);
+  node.querySelectorAll('[data-k]').forEach(function(el){ if(data && data[el.dataset.k]!=null) el.value = data[el.dataset.k]; });
+  node.querySelector('.del').onclick = function(){ node.remove(); renumber(); render(); };
+  $(holderId).appendChild(node);
+  renumber(); return node;
+}
+function renumber(){
+  document.querySelectorAll('#arts .art').forEach(function(n,i){
+    n.querySelector('.t').textContent = 'article '+pad(i+1);
+    var u = n.querySelector('[data-k=u]').value;
+    n.querySelector('.lq').textContent = u==='kg' ? 'Poids par colis pesé (kg)' : (u==='m2' ? 'Pièces par colis' : 'Pièces par colis');
+    n.querySelector('.m2only').classList.toggle('hide', u!=='m2');
+  });
+  document.querySelectorAll('#engs .art').forEach(function(n,i){ n.querySelector('.t').textContent = 'engin '+pad(i+1); });
+}
+function readBlocks(holder){
+  return Array.prototype.map.call(document.querySelectorAll('#'+holder+' .art'), function(n){
+    var o = {}; n.querySelectorAll('[data-k]').forEach(function(el){ o[el.dataset.k] = el.value; }); return o;
+  });
+}
+
+function build(){
+  var notes = [];
+  var tr = radio('tr'), vi = radio('vi');
+  var colis = num($('colis').value), type = val($('type').value);
+  var L = [];
+  L.push('dum n° ' + val($('dum').value));
+  L.push('matricule : ' + val($('mat').value));
+  L.push('*lieu de visite : ' + val($('lieu').value));
+  L.push('np : ' + val($('np').value));
+  L.push('badge : ' + val($('badge').value));
+  L.push('scellés : ' + val($('scel').value));
+  if(!val($('dum').value)) notes.push('n° de dum manquant');
+  if(!val($('mat').value)) notes.push('matricule manquant');
+
+  if(tr==='en'){
+    readBlocks('engs').forEach(function(e){
+      L.push('vu et identifié un ' + (val(e.nom)||'[engin]') + ' ' + e.et + ' de :');
+      L.push('marque : ' + val(e.mq));
+      L.push('modèle : ' + val(e.md));
+      L.push('châssis / n° de série : ' + val(e.se));
+      if(val(e.im)) L.push('matricule : ' + val(e.im));
+      L.push('année : ' + val(e.an) + (val(e.an) ? ' (' + e.src + ')' : ''));
+      if(!val(e.se)) notes.push((val(e.nom)||'engin') + ' : n° de série manquant');
+    });
+  } else {
+    var nc = colis===null ? '[nn]' : fmt(colis);
+    var tt = type ? ' (' + type + ')' : '';
+    if(tr==='ct') L.push('vu et identifié un conteneur matricule conforme transportant ' + nc + ' colis' + tt + ' soit :');
+    else L.push('vu et identifié une semi-remorque matricule et châssis conforme transportant ' + nc + ' colis' + tt + ' soit :');
+    if(colis===null) notes.push('nombre de colis (case 38) manquant');
+    if(vi==='par' && colis!==null) notes.push('visite partielle : ouvrir ' + Math.ceil(colis*0.10) + ' colis (10 % de ' + fmt(colis) + ', arrondi au supérieur)');
+
+    readBlocks('arts').forEach(function(a,i){
+      var n = pad(i+1), des = val(a.des)||'[désignation]';
+      var ncA = num(a.nc); if(ncA===null) ncA = colis;
+      var per = num(a.pq), qd = num(a.qd), cn = val(a.cn), ref = val(a.ref), cont = val(a.cont);
+      var refTxt = ref ? ' réf ' + ref : ' réf ( )';
+      var cnTxt = (cn||'( )') + '/' + (ncA===null?'( )':fmt(ncA));
+      if(a.u==='kg'){
+        L.push('*article ' + n + ' : ' + des + ' soit :(' + (qd===null?'[nn]':fmt(qd)) + ' kg)');
+        var tot = (per!==null && ncA!==null) ? per*ncA : null;
+        L.push('fait peser (01) colis n° ' + cnTxt + refTxt + ' : ' + fmt(per) + ' kg par colis × ' + (ncA===null?'( )':fmt(ncA)) + ' colis = ' + fmt(tot) + ' kg' + (cont ? ' contenant ' + cont : '') + '.');
+        if(tot!==null && qd!==null && Math.abs(tot-qd) > qd*0.05) notes.push('écart article ' + n + ' : ' + fmt(tot) + ' kg extrapolés / ' + fmt(qd) + ' kg déclarés');
+      } else {
+        var unit = a.u==='m2' ? 'unités' : 'pièces';
+        L.push('*article ' + n + ' : ' + des + ' soit :(' + (qd===null?'[nn]':fmt(qd)) + ' ' + (a.u==='m2'?'m²':unit) + ')');
+        var tot2 = (per!==null && ncA!==null) ? per*ncA : null;
+        var line = 'fait pointer sur épreuves ** colis n° ' + cnTxt + refTxt + ' contenant ' + fmt(per) + ' ' + unit + (cont ? ' (' + cont + ')' : '');
+        if(a.u==='m2' && val(a.dim)){
+          var d = val(a.dim).toLowerCase().split(/[x×*]/).map(num);
+          if(d.length===2 && d[0]!==null && d[1]!==null){
+            var s = d[0]*d[1];
+            line += ' de ' + fmt(d[0]) + ' × ' + fmt(d[1]) + ' m soit ' + fmt(s) + ' m² l\'unité';
+            if(tot2!==null){ var m2 = s*tot2; line += ' ; ' + fmt(per) + ' × ' + fmt(ncA) + ' colis = ' + fmt(tot2) + ' unités = ' + fmt(m2) + ' m²';
+              if(qd!==null && Math.abs(m2-qd) > qd*0.05) notes.push('écart article ' + n + ' : ' + fmt(m2) + ' m² extrapolés / ' + fmt(qd) + ' m² déclarés'); }
+          }
+        } else if(tot2!==null && ncA!==null){
+          line += ' soit ' + fmt(per) + ' × ' + fmt(ncA) + ' colis = ' + fmt(tot2) + ' ' + unit;
+          if(qd!==null && tot2!==qd) notes.push('écart article ' + n + ' : ' + fmt(tot2) + ' ' + unit + ' comptés / ' + fmt(qd) + ' déclarés');
+        }
+        L.push(line + '.');
+      }
+      if(!cn) notes.push('article ' + n + ' : n° du colis pointé à compléter');
+    });
+  }
+  L.push('observations : ' + (val($('obs').value)||'néant') + '.');
+  return { text: L.join('\n').toLowerCase(), notes: notes };
+}
+
+function render(){
+  var tr = radio('tr');
+  $('artsCard').classList.toggle('hide', tr==='en');
+  $('engCard').classList.toggle('hide', tr!=='en');
+  if(tr==='en' && !document.querySelector('#engs .art')) addBlock('tEng','engs');
+  renumber();
+  var r = build();
+  $('out').textContent = r.text;
+  $('notes').innerHTML = r.notes.length ? '<b>à compléter / écarts :</b><br>• ' + r.notes.join('<br>• ') : '';
+  save();
+}
+
+var FIELDS = ['dum','mat','scel','colis','type','lieu','np','badge','obs'];
+function save(){
+  try{
+    var o = {}; FIELDS.forEach(function(f){ o[f] = $(f).value; });
+    o.tr = radio('tr'); o.vi = radio('vi'); o.arts = readBlocks('arts'); o.engs = readBlocks('engs');
+    localStorage.setItem(KEY, JSON.stringify(o));
+  }catch(e){}
+}
+function load(){
+  var o = null; try{ o = JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+  if(o){
+    FIELDS.forEach(function(f){ if(o[f]!=null) $(f).value = o[f]; });
+    ['tr','vi'].forEach(function(k){ var el = document.querySelector('input[name='+k+'][value='+o[k]+']'); if(el) el.checked = true; });
+    (o.arts||[]).forEach(function(a){ addBlock('tArt','arts',a); });
+    (o.engs||[]).forEach(function(e){ addBlock('tEng','engs',e); });
+  }
+  if(!document.querySelector('#arts .art')) addBlock('tArt','arts');
+}
+
+document.addEventListener('input', render);
+document.addEventListener('change', render);
+$('addArt').onclick = function(){ addBlock('tArt','arts'); render(); };
+$('addEng').onclick = function(){ addBlock('tEng','engs'); render(); };
+$('copy').onclick = function(){
+  var t = build().text;
+  if(window.Android && Android.copy) Android.copy(t);
+  else if(navigator.clipboard) navigator.clipboard.writeText(t);
+};
+$('reset').onclick = function(){
+  ['dum','mat','scel','colis','type','obs'].forEach(function(f){ $(f).value=''; });
+  $('arts').innerHTML=''; $('engs').innerHTML=''; addBlock('tArt','arts'); render();
+};
+load(); render();
+</script>
+</body>
+</html>

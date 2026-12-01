@@ -11,19 +11,19 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
-      - run: gradle :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk reconnaissance-visite.apk
+      - run: gradle :app:assembleDebug :offline:assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk reconnaissance-visite.apk && cp offline/build/outputs/apk/debug/offline-debug.apk reconnaissance-hors-ligne.apk
       - uses: actions/upload-artifact@v4
         with:
           name: reconnaissance-visite-apk
-          path: reconnaissance-visite.apk
+          path: '*.apk'
       - name: Publier dans la release "latest"
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest reconnaissance-visite.apk --title "Reconnaissance visite (apk)" --notes "apk debug, à installer sur android"
+          gh release create latest reconnaissance-visite.apk reconnaissance-hors-ligne.apk --title "Reconnaissance visite (apk)" --notes "apk debug, à installer sur android"
       - name: Copier l'apk sur la branche apk
         run: |
-          mkdir out && cp reconnaissance-visite.apk out/ && cd out
+          mkdir out && cp *.apk out/ && cd out
           git init -q -b apk && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "apk ${{ github.sha }}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk
